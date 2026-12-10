@@ -1,10 +1,11 @@
 # Little weather / Water studies
 
-Two independent real-time browser scenes:
+Three independent real-time browser scenes:
 
 - `rain.html` + `rain.js` + `rain.css`: an anime-inspired rainy evening street,
   with a warm corner shop, cool vending light, cel shading and high-contrast urban rain.
 - `index.html` + `water.glsl`: the original procedural ocean (WebGL 1).
+- `smoke.html` + `smoke.glsl`: a standalone volumetric smoke & clouds shader (WebGL 1).
 - `rain.glsl`: the original standalone 2D fragment shader, kept for reuse.
   This file is not used by the current 3D street scene.
 
@@ -14,8 +15,10 @@ Two independent real-time browser scenes:
 python3 serve.py --port 8001
 ```
 
-Open `http://localhost:8001/` for the rainy street, or `/index.html` for water.
-Use HTTP instead of `file://`: the street scene uses JavaScript modules.
+Open `http://localhost:8001/` for the rainy street, `/index.html` for water,
+or `/smoke.html` for smoke & clouds.
+Use HTTP instead of `file://`: the street scene uses JavaScript modules,
+and `smoke.html` fetches `smoke.glsl`.
 The server binds to `0.0.0.0` for live previews. No build, CDN or external
 image/font assets are needed. Three.js 0.160.1 and OrbitControls are vendored
 in `vendor/`, with the accompanying MIT license.
@@ -88,6 +91,43 @@ material absorption and exact surface-tension/CFD equations are not simulated.
 Water refraction is screen-space transmission, with a procedural environment
 for reflections. Colliders are static; moving geometry would require refreshing
 bounds and retracing active drops.
+
+## Smoke & clouds study
+
+`smoke.glsl` is a standalone volumetric fragment shader (GLSL ES 1.00 /
+WebGL 1, no textures), written independently of the other scenes: its own
+3D value noise, its own raymarched lighting and its own filmic tonemap.
+`smoke.html` is its demo page: it fetches `smoke.glsl`, compiles it with raw
+WebGL and drives the uniforms below. The shader itself stays reusable alone.
+
+- The view ray is marched through a volume slab; density at each sample
+  comes from 4-octave 3D value-noise FBM with one level of domain warp
+  (two cheap FBM channels bend the coordinates), so the billows churn
+  instead of sliding as rigid blobs. A coverage threshold driven by
+  `density` turns the same field into broken clouds, overcast or fog, and
+  the slab edges fade out softly.
+- Lighting is a real short light march toward `sunPos`: density is
+  integrated along the sun direction and Beer-Lambert attenuates the
+  scattering, giving self-shadowed interiors, lit sun-facing edges and a
+  Henyey-Greenstein forward-scattering peak — the silver lining and the
+  glow seen through thin smoke come out of the physics, not from painted
+  gradients. Ambient light is tinted by the sky colours. `flash` boosts the
+  sun term and washes the sky (which then transmits through the smoke).
+- The smoke drifts with `wind`, rises slowly, and `turbulence` scales the
+  warp; `speed` scales time (0 freezes the scene) and the cursor (`mouse`)
+  pushes the smoke aside.
+- Presets in the demo (Дым / Облака / Туман / Гроза) only change uniforms —
+  sky and smoke colours, sun position, density, wind, turbulence, speed and
+  whether lightning flashes are scheduled. Sliders override density, wind,
+  turbulence, speed and light (a multiplier on the sun and scattered
+  colours). The sun follows the cursor while it moves and eases back to the
+  preset default when idle. Pause freezes simulation time (including
+  flashes); fullscreen works as on the water page.
+
+Uniforms: `res`, `time`, `mouse`, `sunPos`, `density`, `wind`, `turbulence`,
+`speed`, `flash`, `smokeDark`, `smokeLight`, `bgTop`, `bgBottom`, `sunColor`.
+Colours are HDR-friendly; the shader finishes with its own ACES filmic
+tonemap and a gentle vignette.
 
 ## Asset revisions and verification
 
